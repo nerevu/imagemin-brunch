@@ -3,8 +3,18 @@ import assert from "assert/strict";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { createRequire } from "module";
 import sharp from "sharp";
-import Plugin from "../index.mjs";
+
+// Brunch require()s the package and only uses it when the result is a class
+// with prototype.brunchPlugin set (brunch/lib/utils/plugins.js).
+const Plugin = createRequire(import.meta.url)("..");
+assert.equal(typeof Plugin, "function", "require() returns the plugin class");
+assert.equal(
+  Plugin.prototype.brunchPlugin,
+  true,
+  "brunch recognizes the plugin"
+);
 
 const plugin = new Plugin({ plugins: {} });
 assert.equal(plugin.plugins.length, 4, "every default imagemin plugin loads");
@@ -39,15 +49,23 @@ const assets = Object.entries(images).map(([name, compiled]) => ({
   compiled,
   destinationPath: path.join(dir, name)
 }));
-await plugin.onCompile([], assets);
+// Brunch copies each asset to public/ before calling onCompile.
+for (const { compiled, destinationPath } of assets)
+  fs.writeFileSync(destinationPath, compiled);
+const done = plugin.onCompile([], assets);
+// Brunch disposes assets right after calling onCompile, without waiting.
+for (const asset of assets) Object.assign(asset, { compiled: "", path: "" });
+await done;
 
-for (const { compiled, destinationPath } of assets) {
+for (const { destinationPath } of assets) {
   const name = path.basename(destinationPath);
+  const out = fs.readFileSync(destinationPath);
+  const compiled = images[name];
   if (name.endsWith(".txt")) {
-    assert.ok(!fs.existsSync(destinationPath), "non-images are skipped");
+    assert.ok(out.equals(compiled), "non-images are skipped");
     continue;
   }
-  const out = fs.readFileSync(destinationPath);
+  assert.ok(out.length > 0, `${name} is not empty`);
   assert.ok(out.length <= compiled.length, `${name} is not larger`);
   if (!name.endsWith(".gif"))
     assert.ok(out.length < compiled.length, `${name} shrinks`);

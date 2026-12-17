@@ -1,13 +1,13 @@
 {
   "name": "@nerevu/imagemin-brunch",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Simple image minification for brunch",
-  "main": "index.mjs",
+  "main": "index.cjs",
   "type": "module",
   "scripts": {
     "prettify": "prettier --write 'index.mjs' 'test/*.mjs'",
     "prettify:check": "prettier --check 'index.mjs' 'test/*.mjs'",
-    "lint": "eslint index.mjs test",
+    "lint": "eslint index.mjs index.cjs test",
     "test": "node test/smoke.mjs"
   },
   "repository": {
