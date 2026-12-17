@@ -1,0 +1,25 @@
+# Gates for `/land` (see ~/.claude/skills/land/land.example.toml for every key).
+
+lock = "imagemin-brunch-gate.lock"
+base_branches = ["master", "origin/master"]
+
+# Formats index.mjs and test/*.mjs in place.
+[[gate]]
+name = "prettify"
+command = "npm run prettify"
+mutates = true
+
+# eslint over index.mjs and test/.
+[[gate]]
+name = "lint"
+command = "npm run lint"
+
+# Smoke test: loads every default plugin and minifies one image per format.
+[[gate]]
+name = "test"
+command = "npm test"
+
+# Fails on any advisory in the installed dependency tree.
+[[gate]]
+name = "audit"
+command = "npm audit"
