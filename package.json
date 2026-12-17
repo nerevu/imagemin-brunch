@@ -1,6 +1,6 @@
 {
   "name": "@nerevu/imagemin-brunch",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Simple image minification for brunch",
   "main": "index.cjs",
   "type": "module",
@@ -28,8 +28,8 @@
   "author": "Pudding <aideen@aideen.pw> (https://aideen.pw/)",
   "license": "ISC",
   "engines": {
-    "node": "~24.11",
-    "npm": "~11.6"
+    "node": "~26.15",
+    "npm": "~12.2"
   },
   "bugs": {
     "url": "https://github.com/nerevu/imagemin-brunch/issues"
