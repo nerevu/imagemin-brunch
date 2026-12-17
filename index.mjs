@@ -84,47 +84,53 @@ const exports = class {
       throw new Error("No imagemin plugins loaded");
 
     if (!("pattern" in this.config)) this.config.pattern = imageminPattern;
+    if (!("concurrency" in this.config)) this.config.concurrency = 2;
     this.config.pattern = new RegExp(this.config.pattern);
   }
 
   onCompile(files, assets) {
     const startTime = Date.now();
-    const promises = [];
+    // Copy each image's data and path now: brunch disposes every asset (clearing
+    // `compiled` and `path`) once a one-off build ends, without waiting for
+    // onCompile hooks to finish.
+    const queue = assets
+      .filter(asset => this.config.pattern.test(asset.destinationPath))
+      .map(asset => ({
+        data: Buffer.from(asset.compiled),
+        destinationPath: asset.destinationPath
+      }));
+    const count = queue.length;
     let oldBytes = 0;
     let newBytes = 0;
 
-    for (const asset of assets) {
-      if (!this.config.pattern.test(asset.destinationPath)) continue;
+    const minify = async ({ data, destinationPath }) => {
+      oldBytes += data.length;
+      const buffer = await imagemin.buffer(data, { plugins: this.plugins });
+      if (!buffer.length || buffer.length >= data.length) {
+        newBytes += data.length; // brunch already copied the original
+        return;
+      }
+      newBytes += buffer.length;
+      await fs.promises.writeFile(destinationPath, buffer);
+    };
 
-      promises.push(
-        new Promise((res, rej) => {
-          const data = Buffer.from(asset.compiled);
-          oldBytes += data.length;
+    // sharp encodes on libuv's thread pool (4 threads by default), which file
+    // reads share. Brunch runs every onCompile hook at once, so minifying all
+    // images together starves other plugins' I/O (Cloudinary uploads time out).
+    const worker = async () => {
+      while (queue.length) await minify(queue.shift());
+    };
+    const workers = Math.max(1, Math.min(this.config.concurrency, count));
 
-          imagemin
-            .buffer(data, { plugins: this.plugins })
-            .then(buffer => {
-              newBytes += buffer.length;
-
-              fs.writeFile(asset.destinationPath, buffer, err => {
-                if (err) rej(err);
-                else res();
-              });
-            })
-            .catch(rej);
-        })
-      );
-    }
-
-    return Promise.all(promises)
+    return Promise.all(Array.from({ length: workers }, worker))
       .then(() => {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         const saved = prettyBytes(oldBytes - newBytes);
 
         loggy.info(
-          `[imagemin] minified ${promises.length} ${plur(
+          `[imagemin] minified ${count} ${plur(
             "image",
-            promises.length
+            count
           )} to save ${saved} in ${elapsed} sec`
         );
       })

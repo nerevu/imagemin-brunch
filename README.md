@@ -59,7 +59,8 @@ plugins.imagemin = {
     'sharp-png': true,
     'imagemin-svgo': true
   },
-  pattern: /\.(gif|jpg|jpeg|jpe|jif|jfif|jfi|png|svg|svgz)$/
+  pattern: /\.(gif|jpg|jpeg|jpe|jif|jfif|jfi|png|svg|svgz)$/,
+  concurrency: 2
 }
 ```
 
@@ -70,3 +71,6 @@ If you want to disable a plugin, add it to this object with a falsy value.
 
 ### `pattern`
 This is a regular expression pattern used to figure out which files should be passed through to imagemin.
+
+### `concurrency`
+How many images to minify at once (default `2`). sharp encodes on Node's libuv thread pool, which file reads share, and brunch runs every plugin's `onCompile` at the same time. Minifying many images at once can starve other plugins' I/O; with all images at once, cloudinary-brunch uploads timed out.
