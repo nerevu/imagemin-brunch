@@ -1,0 +1,59 @@
+// Smoke test: load the plugin the way brunch does and minify one image per format.
+import assert from "assert/strict";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import sharp from "sharp";
+import Plugin from "../index.mjs";
+
+const plugin = new Plugin({ plugins: {} });
+assert.equal(plugin.plugins.length, 4, "every default imagemin plugin loads");
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "imagemin-brunch-"));
+const noise = sharp(
+  Buffer.from(Array.from({ length: 64 * 64 * 3 }, (_, i) => (i * 37) % 256)),
+  {
+    raw: { width: 64, height: 64, channels: 3 }
+  }
+);
+const images = {
+  "a.jpg": await noise
+    .clone()
+    .jpeg({ quality: 100 })
+    .toBuffer(),
+  "a.png": await noise
+    .clone()
+    .png({ compressionLevel: 0 })
+    .toBuffer(),
+  "a.gif": await noise
+    .clone()
+    .gif()
+    .toBuffer(),
+  "a.svg": Buffer.from(
+    '<?xml version="1.0"?>\n<!-- comment -->\n<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">\n  <rect width="10" height="10" fill="#ff0000"/>\n</svg>\n'
+  ),
+  "a.txt": Buffer.from("not an image")
+};
+
+const assets = Object.entries(images).map(([name, compiled]) => ({
+  compiled,
+  destinationPath: path.join(dir, name)
+}));
+await plugin.onCompile([], assets);
+
+for (const { compiled, destinationPath } of assets) {
+  const name = path.basename(destinationPath);
+  if (name.endsWith(".txt")) {
+    assert.ok(!fs.existsSync(destinationPath), "non-images are skipped");
+    continue;
+  }
+  const out = fs.readFileSync(destinationPath);
+  assert.ok(out.length <= compiled.length, `${name} is not larger`);
+  if (!name.endsWith(".gif"))
+    assert.ok(out.length < compiled.length, `${name} shrinks`);
+  if (!name.endsWith(".svg")) {
+    const meta = await sharp(out).metadata();
+    assert.equal(meta.width, 64, `${name} still decodes`);
+  }
+}
+console.log("smoke: ok");
