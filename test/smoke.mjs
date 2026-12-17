@@ -3,8 +3,18 @@ import assert from "assert/strict";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { createRequire } from "module";
 import sharp from "sharp";
-import Plugin from "../index.mjs";
+
+// Brunch require()s the package and only uses it when the result is a class
+// with prototype.brunchPlugin set (brunch/lib/utils/plugins.js).
+const Plugin = createRequire(import.meta.url)("..");
+assert.equal(typeof Plugin, "function", "require() returns the plugin class");
+assert.equal(
+  Plugin.prototype.brunchPlugin,
+  true,
+  "brunch recognizes the plugin"
+);
 
 const plugin = new Plugin({ plugins: {} });
 assert.equal(plugin.plugins.length, 4, "every default imagemin plugin loads");
