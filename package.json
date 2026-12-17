@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "prettify": "prettier --write 'index.mjs' 'test/*.mjs'",
+    "prettify:check": "prettier --check 'index.mjs' 'test/*.mjs'",
     "lint": "eslint index.mjs test",
     "test": "node test/smoke.mjs"
   },

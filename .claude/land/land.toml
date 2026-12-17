@@ -23,3 +23,9 @@ command = "npm test"
 [[gate]]
 name = "audit"
 command = "npm audit"
+
+# Same actionlint image and digest as the CI lint job.
+[[gate]]
+name = "actionlint"
+# gates.py runs commands without a shell, so sh -c expands $PWD.
+command = "sh -c 'docker run --rm -v \"$PWD:/repo\" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667'"
