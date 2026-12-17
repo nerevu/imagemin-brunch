@@ -1,14 +1,55 @@
 import fs from "fs";
+import { createRequire } from "module";
 import imagemin from "imagemin";
 import loggy from "loggy";
 import plur from "plur";
 import prettyBytes from "pretty-bytes";
+import sharp from "sharp";
+
+// Node >= 22.12 can require() ES modules, which keeps plugin loading synchronous
+const require = createRequire(import.meta.url);
+const loadPlugin = name => {
+  const mod = require(name);
+  return mod.default || mod;
+};
 
 const imageminPattern = /\.(gif|jpg|jpeg|jpe|jif|jfif|jfi|png|svg|svgz)$/;
+
+const startsWith = (buf, bytes) => bytes.every((byte, i) => buf[i] === byte);
+
+// Built-in sharp minifiers, written as imagemin plugins (buffer => Promise<buffer>).
+// Each one only touches its own format and keeps the original unless the
+// result is smaller.
+const sharpPlugin = (magic, encode) => (options = {}) => async buf => {
+  if (!startsWith(buf, magic)) return buf;
+  const out = await encode(buf, options);
+  return out.length < buf.length ? out : buf;
+};
+
+const builtinPlugins = {
+  "sharp-jpeg": sharpPlugin([0xff, 0xd8, 0xff], (buf, options) =>
+    // .rotate() applies the EXIF orientation, which sharp otherwise drops
+    sharp(buf)
+      .rotate()
+      .jpeg({ mozjpeg: true, quality: 85, ...options })
+      .toBuffer()
+  ),
+  "sharp-png": sharpPlugin([0x89, 0x50, 0x4e, 0x47], (buf, options) =>
+    sharp(buf)
+      .png({ compressionLevel: 9, adaptiveFiltering: true, ...options })
+      .toBuffer()
+  ),
+  "sharp-gif": sharpPlugin([0x47, 0x49, 0x46, 0x38], (buf, options) =>
+    sharp(buf, { animated: true })
+      .gif({ reuse: true, effort: 10, ...options })
+      .toBuffer()
+  )
+};
+
 const imageminPlugins = {
-  "imagemin-gifsicle": true,
-  "imagemin-jpegtran": true,
-  "imagemin-optipng": true,
+  "sharp-gif": true,
+  "sharp-jpeg": true,
+  "sharp-png": true,
   "imagemin-svgo": true
 };
 
@@ -31,9 +72,10 @@ const exports = class {
       if (!options) continue;
       else pluginLoads++;
       try {
+        const factory = builtinPlugins[plugin] || loadPlugin(plugin);
         if (new Object(options) === options)
-          this.plugins.push(require(plugin)(options));
-        else this.plugins.push(require(plugin)());
+          this.plugins.push(factory(options));
+        else this.plugins.push(factory());
       } catch (err) {
         loggy.warn(`[imagemin] failed to load ${plugin}:`, err.message);
       }
@@ -59,19 +101,22 @@ const exports = class {
           const data = Buffer.from(asset.compiled);
           oldBytes += data.length;
 
-          imagemin.buffer(data, { plugins: this.plugins }).then(buffer => {
-            newBytes += buffer.length;
+          imagemin
+            .buffer(data, { plugins: this.plugins })
+            .then(buffer => {
+              newBytes += buffer.length;
 
-            fs.writeFile(asset.destinationPath, buffer, err => {
-              if (err) rej(err);
-              else res();
-            });
-          });
+              fs.writeFile(asset.destinationPath, buffer, err => {
+                if (err) rej(err);
+                else res();
+              });
+            })
+            .catch(rej);
         })
       );
     }
 
-    Promise.all(promises)
+    return Promise.all(promises)
       .then(() => {
         const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
         const saved = prettyBytes(oldBytes - newBytes);

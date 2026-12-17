@@ -18,12 +18,22 @@ This plugin automatically minifies the following extensions, with no configurati
 
 `.gif` `.jpg` `.jpeg` `.jpe` `.jif` `.jfif` `.jfi` `.png` `.svg` `.svgz`
 
-The actual minification process is performed by the following [imagemin plugins](https://www.npmjs.com/browse/keyword/imageminplugin):
+The actual minification is performed by these [imagemin plugins](https://www.npmjs.com/browse/keyword/imageminplugin):
 
-* [imagemin-gifsicle](https://www.npmjs.com/package/imagemin-gifsicle)
-* [imagemin-jpegtran](https://www.npmjs.com/package/imagemin-jpegtran)
-* [imagemin-optipng](https://www.npmjs.com/package/imagemin-optipng)
+* `sharp-gif`, `sharp-jpeg`, `sharp-png`: built-in plugins that re-encode with [sharp](https://www.npmjs.com/package/sharp)
 * [imagemin-svgo](https://www.npmjs.com/package/imagemin-svgo)
+
+The sharp plugins keep the original file whenever re-encoding doesn't make it smaller. Their defaults:
+
+| Plugin | sharp call | Lossless? |
+|---|---|---|
+| `sharp-jpeg` | `.rotate().jpeg({ mozjpeg: true, quality: 85 })` | no |
+| `sharp-png` | `.png({ compressionLevel: 9, adaptiveFiltering: true })` | yes |
+| `sharp-gif` | `.gif({ reuse: true, effort: 10 })` (animation kept) | usually |
+
+Passing an options object to a sharp plugin merges it into these defaults, e.g. `'sharp-jpeg': { quality: 90 }`.
+
+Version 3 replaced imagemin-gifsicle, imagemin-jpegtran and imagemin-optipng with the sharp plugins, since those three download their binaries at install time through unmaintained packages with known vulnerabilities. They can still be enabled by installing them and adding them to `plugins`.
 
 
 ## Make sure you're in production mode
@@ -44,9 +54,9 @@ If you are using the default skeleton, `npm run build` should also work.
 ```js
 plugins.imagemin = {
   plugins: {
-    'imagemin-gifsicle': true,
-    'imagemin-jpegtran': true,
-    'imagemin-optipng': true,
+    'sharp-gif': true,
+    'sharp-jpeg': true,
+    'sharp-png': true,
     'imagemin-svgo': true
   },
   pattern: /\.(gif|jpg|jpeg|jpe|jif|jfif|jfi|png|svg|svgz)$/
@@ -54,7 +64,7 @@ plugins.imagemin = {
 ```
 
 ### `plugins`
-To enable a new imagemin plugin, create a new key-value pair where the object key is the name of your plugin and give it a truthy value. If you would like to pass options into the plugin, provide an object as your pair's value.
+To enable a new imagemin plugin, install it, then create a new key-value pair where the object key is the name of your plugin and give it a truthy value. If you would like to pass options into the plugin, provide an object as your pair's value.
 
 If you want to disable a plugin, add it to this object with a falsy value.
 
